@@ -1,0 +1,83 @@
+name: OSIRIS model training
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Where to train (GPU requires a registered self-hosted runner)"
+        required: true
+        type: choice
+        options:
+          - github-cpu
+          - self-hosted-gpu
+        default: github-cpu
+      max_steps:
+        description: "Maximum training steps"
+        required: true
+        default: "100"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osiris-training
+  cancel-in-progress: false
+
+jobs:
+  train-cpu:
+    if: inputs.runner == 'github-cpu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r training/requirements.txt
+      - name: Validate dataset
+        run: python training/validate.py
+      - name: Train LoRA adapter (CPU)
+        env:
+          OSIRIS_MAX_STEPS: ${{ inputs.max_steps }}
+        run: python training/train.py
+      - name: Upload adapter and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: osiris-lora-${{ github.run_number }}
+          path: |
+            output/adapter/
+            output/training-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+  train-gpu:
+    if: inputs.runner == 'self-hosted-gpu'
+    runs-on: [self-hosted, linux, x64, gpu]
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Verify CUDA
+        run: nvidia-smi
+      - name: Install dependencies
+        run: pip install -r training/requirements.txt
+      - name: Validate dataset
+        run: python training/validate.py
+      - name: Train LoRA adapter (GPU)
+        env:
+          OSIRIS_MAX_STEPS: ${{ inputs.max_steps }}
+        run: python training/train.py
+      - name: Upload adapter and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: osiris-lora-${{ github.run_number }}
+          path: |
+            output/adapter/
+            output/training-report.json
+          if-no-files-found: error
+          retention-days: 30
