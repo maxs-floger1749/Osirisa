@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO="maxs-floger1749/Osirisa"
+RUNNER="${OSIRIS_RUNNER:-github-cpu}"
+STEPS="${OSIRIS_MAX_STEPS:-100}"
+
+if ! command -v gh >/dev/null 2>&1; then
+  echo "GitHub CLI не установлен. Установи gh и выполни: gh auth login" >&2
+  exit 1
+fi
+if ! gh auth status >/dev/null 2>&1; then
+  echo "Сначала авторизуй GitHub CLI: gh auth login" >&2
+  exit 1
+fi
+
+case "$RUNNER" in
+  github-cpu|self-hosted-gpu) ;;
+  *) echo "OSIRIS_RUNNER должен быть github-cpu или self-hosted-gpu" >&2; exit 2 ;;
+esac
+
+gh workflow run train.yml --repo "$REPO" --ref main \
+  -f "runner=$RUNNER" \
+  -f "max_steps=$STEPS"
+
+echo "Запуск отправлен в GitHub Actions: https://github.com/$REPO/actions"
